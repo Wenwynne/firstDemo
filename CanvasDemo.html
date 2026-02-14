@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>游戏开发智能体 · 完整预览版</title>
+    <!-- Vue 3 -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <style>
+        /* === 核心样式（完整保留） === */
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f8f9fa; overflow: hidden; }
+        .grid-bg { background-size: 20px 20px; background-image: radial-gradient(circle, #d1d5db 1px, transparent 1px); }
+        .node-card { box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06); transition: border-color 0.2s; background-color: rgba(236, 253, 245, 0.3); }
+        .node-card.selected { border: 2px solid #3b82f6; }
+        .resize-handle { position: absolute; width: 14px; height: 14px; background: white; border: 2px solid #3b82f6; border-radius: 50%; z-index: 9999 !important; display: none; cursor: se-resize; pointer-events: auto; }
+        .node-card.selected > .resize-handle { display: block; }
+        .game-comp.selected > .resize-handle { display: block; }
+        .handle-se { bottom: -7px; right: -7px; }
+        .connections-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+        .conn-path-visible { fill: none; stroke: #10b981; stroke-width: 2px; transition: stroke 0.2s; }
+        .conn-path-hitbox { fill: none; stroke: transparent; stroke-width: 20px; cursor: pointer; pointer-events: stroke; }
+        .connection-group:hover .conn-path-visible { stroke: #ef4444; stroke-width: 3px; }
+        .connection-group:hover .connection-delete-btn { display: block; }
+        .game-comp { position: absolute; cursor: move; display: flex; align-items: center; justify-content: center; user-select: none; z-index: 20; } 
+        .game-comp.selected { outline: 2px dashed #3b82f6; }
+        .shape-circle { border-radius: 50%; }
+        .shape-square { border-radius: 4px; }
+        .shape-triangle { width: 0; height: 0; background: transparent !important; border-left: 20px solid transparent; border-right: 20px solid transparent; border-bottom: 35px solid #F59E0B; }
+        .chat-bubble { max-width: 80%; padding: 10px 14px; border-radius: 12px; margin-bottom: 10px; font-size: 14px; line-height: 1.5; }
+        .chat-user { background-color: #e0f2fe; color: #0c4a6e; align-self: flex-end; }
+        .chat-ai { background-color: #fff; border: 1px solid #e5e7eb; color: #374151; align-self: flex-start; }
+        .quick-edit-popover { 
+            position: absolute; left: 50%; top: 100%; margin-top: 12px; transform: translateX(-50%);
+            background: white; padding: 10px; border-radius: 10px; box-shadow: 0 10px 20px -5px rgba(0, 0, 0, 0.15); 
+            display: flex; flex-direction: column; gap: 8px; z-index: 999; border: 1px solid #e5e7eb; width: 280px;
+        }
+        .spec-quick-edit-popover { position: fixed; background: white; padding: 12px; border-radius: 8px; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1); z-index: 1000; border: 1px solid #e5e7eb; min-width: 300px; max-width: 500px; }
+        .spec-ai-optimize-popover { position: fixed; background: white; padding: 12px; border-radius: 8px; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1); z-index: 1000; border: 1px solid #e5e7eb; min-width: 320px; max-width: 400px; }
+        .connector-dot { position: absolute; width: 12px; height: 12px; background: #10b981; border-radius: 50%; right: -6px; top: 50%; transform: translateY(-50%); cursor: crosshair; display: none; z-index: 90; }
+        .node-card:hover .connector-dot { display: block; }
+        .connection-delete-btn { display: none; cursor: pointer; pointer-events: auto; }
+        .drawing-layer { pointer-events: none; z-index: 30; } 
+        .drawn-line, .drawing-hitbox { pointer-events: stroke; cursor: pointer; }
+        .drawn-line:hover { stroke: #6b7280; }
+        .drawn-line.selected-line { stroke: #ef4444; stroke-dasharray: 5,5; animation: dash 1s linear infinite; }
+        .drawing-hitbox { stroke: transparent; stroke-width: 15px; fill: none; }
+        @keyframes dash { to { stroke-dashoffset: -10; } }
+        #canvas-area { width: 3000px; height: 3000px; position: relative; }
+        .spec-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: white; z-index: 10; overflow-y: auto; padding: 20px; }
+        .spec-content { max-width: 800px; margin: 0 auto; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.6; color: #333; }
+        .spec-content h1 { font-size: 28px; font-weight: bold; margin-top: 30px; margin-bottom: 20px; border-bottom: 2px solid #e5e7eb; padding-bottom: 10px; }
+        .spec-content h2 { font-size: 22px; font-weight: bold; margin-top: 25px; margin-bottom: 15px; color: #374151; }
+        .spec-content h3 { font-size: 18px; font-weight: 600; margin-top: 20px; margin-bottom: 12px; color: #4b5563; }
+        .spec-content p { margin-bottom: 16px; }
+        .spec-content ul, .spec-content ol { margin-left: 24px; margin-bottom: 16px; }
+        .spec-content li { margin-bottom: 8px; }
+        .spec-content code { background-color: #f3f4f6; padding: 2px 6px; border-radius: 4px; font-family: 'Courier New', monospace; font-size: 14px; }
+        .spec-content pre { background-color: #1f2937; color: #f3f4f6; padding: 16px; border-radius: 8px; overflow-x: auto; margin-bottom: 16px; }
+        .spec-content blockquote { border-left: 4px solid #e5e7eb; padding-left: 16px; color: #6b7280; margin: 20px 0; }
+        .spec-content table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+        .spec-content th, .spec-content td { border: 1px solid #e5e7eb; padding: 10px; text-align: left; }
+        .spec-content th { background-color: #f9fafb; font-weight: 600; }
+        .spec-content-editable { outline: none; min-height: 500px; }
+        .spec-content-editable:focus { border-left: 3px solid #3b82f6; padding-left: 10px; }
+        .sync-btn-dot { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; background-color: #ef4444; border-radius: 50%; display: none; }
+        .sync-btn-dot.show { display: block; }
+        .confirm-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.5); z-index: 2000; display: flex; align-items: center; justify-content: center; }
+        .confirm-content { background: white; border-radius: 12px; padding: 24px; max-width: 500px; width: 90%; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); }
+        .progress-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.5); z-index: 2001; display: flex; align-items: center; justify-content: center; }
+        .progress-content { background: white; border-radius: 12px; padding: 30px; max-width: 400px; width: 80%; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); text-align: center; }
+        .progress-bar { width: 100%; height: 12px; background-color: #e5e7eb; border-radius: 6px; margin: 20px 0; overflow: hidden; }
+        .progress-fill { height: 100%; background-color: #10b981; border-radius: 6px; transition: width 0.3s ease; }
+        .engine-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.5); z-index: 2002; display: flex; align-items: center; justify-content: center; }
+        .engine-content { background: white; border-radius: 12px; padding: 30px; max-width: 600px; width: 90%; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); text-align: center; }
+        .engine-window { background-color: #1e293b; color: white; border-radius: 8px; padding: 20px; margin: 20px 0; font-family: 'Courier New', monospace; text-align: left; height: 300px; overflow-y: auto; }
+        .engine-window .log-line { padding: 4px 0; border-bottom: 1px solid #374151; font-size: 14px; }
+        .mode-btn.active { background-color: #3b82f6; color: white; }
+        .project-card { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06); transition: all 0.2s ease; cursor: pointer; border: 1px solid #e5e7eb; }
+        .project-card:hover { transform: translateY(-2px); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); border-color: #3b82f6; }
+        .empty-canvas-hint { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; background: white; padding: 40px; border-radius: 12px; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1); max-width: 400px; width: 90%; border: 2px dashed #e5e7eb; z-index: 10; }
+        .back-to-home-btn { position: absolute; top: 20px; left: 20px; z-index: 100; background: white; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 16px; font-size: 14px; color: #374151; display: flex; align-items: center; gap: 6px; cursor: pointer; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05); transition: all 0.2s; }
+        .back-to-home-btn:hover { background: #f9fafb; border-color: #d1d5db; transform: translateY(-1px); box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05); }
+        .user-avatar { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); display: flex; align-items: center; justify-content: center; color: white; font-weight: 600; font-size: 14px; }
+        .node-title-editable { cursor: pointer; }
+        .node-title-input { font-size: 0.75rem; font-weight: 600; padding: 2px 4px; border: 1px solid #3b82f6; border-radius: 4px; background: white; width: 120px; }
+        .property-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); z-index: 2100; display: flex; align-items: center; justify-content: center; }
+        .property-modal-content { background: white; border-radius: 16px; padding: 24px; max-width: 500px; width: 90%; max-height: 80vh; overflow-y: auto; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2); }
+        .quick-edit-title { font-size: 11px; color: #6b7280; border-bottom: 1px solid #e5e7eb; padding-bottom: 4px; margin-bottom: 6px; }
+        .custom-field-tag { background-color: #e0f2fe; color: #0369a1; padding: 2px 6px; border-radius: 12px; font-size: 10px; font-weight: 600; margin-right: 6px; }
+        .custom-field-item { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+
+        /* 预览模式样式 */
+        .preview-canvas { width: 100%; height: 100%; display: block; background: linear-gradient(145deg, #2d5a7a 0%, #1e3e58 100%); border-radius: 6px; box-shadow: inset 0 0 20px rgba(0,0,0,0.3); }
+        .preview-description { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(0,0,0,0.7); color: white; padding: 8px 12px; font-size: 11px; border-bottom-left-radius: 6px; border-bottom-right-radius: 6px; backdrop-filter: blur(4px); border-top: 1px solid rgba(255,255,255,0.2); }
+    </style>
+</head>
+<body>
+    <div id="app" class="h-screen w-screen flex flex-col text-slate-700">
+        
+        <!-- ========= 首页 ========= -->
+        <div v-if="currentPage === 'home'" class="h-screen w-screen flex flex-col">
+            <header class="h-16 border-b border-gray-200 bg-white flex items-center justify-between px-6 shrink-0 z-20">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-gradient-to-br from-emerald-400 to-blue-500 rounded-lg flex items-center justify-center">
+                        <i class="ph ph-game-controller text-white text-lg"></i>
+                    </div>
+                    <h1 class="font-bold text-xl">游戏开发智能体</h1>
+                </div>
+                <div class="flex items-center gap-4">
+                    <button @click="showConfigDialog = true" class="px-3 py-1.5 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 text-sm flex items-center gap-1">
+                        <i class="ph ph-gear"></i> 配置
+                    </button>
+                    <div class="flex items-center gap-3">
+                        <div class="text-right">
+                            <p class="text-sm font-medium">设计师用户</p>
+                            <p class="text-xs text-gray-500">user@game-dev.com</p>
+                        </div>
+                        <div class="user-avatar">U</div>
+                    </div>
+                </div>
+            </header>
+            <div class="flex-1 overflow-y-auto p-6 bg-gradient-to-b from-gray-50 to-white">
+                <div class="max-w-7xl mx-auto">
+                    <div class="mb-10">
+                        <h2 class="text-2xl font-bold text-gray-900 mb-2">欢迎回来，设计师用户</h2>
+                        <p class="text-gray-600">选择现有项目继续工作，或创建新项目开始设计</p>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                        <div class="project-card border-dashed border-2 border-gray-300 hover:border-emerald-400 flex flex-col items-center justify-center text-center min-h-[240px]" @click="createNewProject">
+                            <div class="w-16 h-16 rounded-full bg-emerald-50 flex items-center justify-center mb-4">
+                                <i class="ph ph-plus-circle text-emerald-500 text-2xl"></i>
+                            </div>
+                            <h3 class="font-bold text-lg mb-2">新建项目</h3>
+                            <p class="text-gray-500 text-sm mb-4">创建空白项目开始设计</p>
+                            <button class="px-4 py-2 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 transition-colors text-sm">开始创作</button>
+                        </div>
+                        <div v-for="project in projects" :key="project.id" class="project-card min-h-[240px] flex flex-col" @click="openProject(project.id)">
+                            <div class="flex-1">
+                                <div class="flex justify-between items-start mb-4">
+                                    <div>
+                                        <h3 class="font-bold text-lg mb-1">{{ project.name }}</h3>
+                                        <p class="text-gray-500 text-sm">{{ project.description }}</p>
+                                    </div>
+                                    <div class="flex items-center gap-1">
+                                        <span class="px-2 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-medium">{{ project.type }}</span>
+                                        <span v-if="project.isNew" class="px-2 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs font-medium">新</span>
+                                    </div>
+                                </div>
+                                <div class="mb-4">
+                                    <div class="flex items-center text-gray-500 text-sm mb-2">
+                                        <i class="ph ph-calendar mr-2"></i>
+                                        <span>更新: {{ formatDate(project.updatedAt) }}</span>
+                                    </div>
+                                    <div class="flex items-center text-gray-500 text-sm">
+                                        <i class="ph ph-nodes mr-2"></i>
+                                        <span>{{ project.nodeCount }} 个节点</span>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <div class="flex -space-x-2">
+                                        <div v-for="(avatar, idx) in project.collaborators" :key="idx" class="w-8 h-8 rounded-full bg-gradient-to-br from-purple-400 to-pink-500 border-2 border-white"></div>
+                                    </div>
+                                    <span v-if="project.collaborators.length > 0" class="text-gray-500 text-xs">+{{ project.collaborators.length }} 人协作</span>
+                                </div>
+                            </div>
+                            <div class="pt-4 border-t border-gray-100 mt-4 flex justify-between items-center">
+                                <div class="flex items-center gap-2">
+                                    <i class="ph ph-folder text-gray-400"></i>
+                                    <span class="text-gray-500 text-sm">{{ project.category }}</span>
+                                </div>
+                                <button class="text-gray-400 hover:text-gray-600"><i class="ph ph-dots-three"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                    <div v-if="projects.length === 0" class="text-center py-16">暂无项目，请新建项目</div>
+                </div>
+            </div>
+            <footer class="border-t border-gray-200 bg-white py-4 px-6 text-center">
+                <p class="text-gray-500 text-sm">© 2023 游戏开发智能体 · 让游戏设计更简单</p>
+            </footer>
+        </div>
+
+        <!-- ========= 配置代码根目录弹窗 ========= -->
+        <div v-if="showConfigDialog" class="confirm-modal" @click.self="showConfigDialog = false">
+            <div class="confirm-content">
+                <h3 class="text-lg font-bold text-gray-900 mb-4">配置代码根目录</h3>
+                <p class="text-sm text-gray-500 mb-2">选择或输入项目代码根目录：</p>
+                <div class="flex items-center gap-2 mb-6">
+                    <i class="ph ph-folder-open text-gray-400"></i>
+                    <input v-model="configRootPath" type="text" class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:border-blue-500 outline-none" placeholder="D:/GameProjects" />
+                    <button class="px-3 py-2 bg-gray-100 rounded-lg text-sm border">浏览</button>
+                </div>
+                <div class="flex justify-end gap-3">
+                    <button @click="showConfigDialog = false" class="px-4 py-2 border border-gray-300 text-gray-700 rounded hover:bg-gray-50 transition-colors text-sm">取消</button>
+                    <button @click="saveConfigPath" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors text-sm">确认</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========= 画布页面 ========= -->
+        <div v-if="currentPage === 'canvas'" class="h-screen w-screen flex flex-col text-slate-700" @click="handleGlobalClick" @keydown="handleGlobalKeydown" tabindex="0">
+            <!-- 返回首页按钮 -->
+            <div class="back-to-home-btn" @click="goToHome">
+                <i class="ph ph-arrow-left"></i><span>返回首页</span>
+            </div>
+            <!-- 顶部导航 -->
+            <header class="h-14 border-b border-gray-200 bg-white flex items-center justify-between px-6 shrink-0 z-20 relative">
+                <div class="flex items-center gap-3">
+                    <div class="w-8 h-8 bg-gradient-to-br from-emerald-400 to-blue-500 rounded-lg flex items-center justify-center">
+                        <i class="ph ph-game-controller text-white text-sm"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-bold text-lg">{{ currentProject.name }}</h1>
+                        <p class="text-xs text-gray-500">上次保存: {{ formatDate(currentProject.updatedAt) }}</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="bg-gray-100 p-1 rounded-lg flex text-sm">
+                        <button @click="switchMode('canvas')" :class="{'active': currentMode === 'canvas'}" class="px-4 py-1 rounded font-medium transition-colors"><i class="ph ph-layout mr-1"></i> 画布</button>
+                        <button @click="switchMode('spec')" :class="{'active': currentMode === 'spec'}" class="px-4 py-1 rounded transition-colors"><i class="ph ph-file-text mr-1"></i> SPEC</button>
+                    </div>
+                    <div class="flex gap-3 relative">
+                        <button @click="syncSpec" class="px-4 py-1.5 border border-green-500 text-green-600 rounded hover:bg-green-50 text-sm relative">同步 SPEC<span class="sync-btn-dot" :class="{'show': needSync}"></span></button>
+                        <button @click="runProject" class="px-4 py-1.5 bg-black text-white rounded hover:bg-gray-800 text-sm flex items-center"><i class="ph ph-play-fill mr-1"></i> 运行</button>
+                    </div>
+                </div>
+            </header>
+
+            <!-- 主体区域 - 左助手 | 中画布 | 右组件/属性 -->
+            <div class="flex-1 flex overflow-hidden relative">
+                
+                <!-- ===== 左侧：AI 游戏开发助手 ===== -->
+                <div class="w-80 border-r border-gray-200 bg-white flex flex-col shrink-0 z-20">
+                    <div class="p-4 border-b border-gray-100 flex items-center justify-between">
+                        <span class="font-bold text-sm">游戏开发助手</span>
+                        <button class="text-gray-400 hover:text-gray-600"><i class="ph ph-arrows-out-simple"></i></button>
+                    </div>
+                    <div class="flex-1 p-4 overflow-y-auto bg-gray-50" ref="chatContainer">
+                        <div class="flex flex-col items-center mb-8 mt-4">
+                            <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-3 text-2xl overflow-hidden border-2 border-white shadow-sm">🦖</div>
+                            <p class="text-xs text-gray-500 text-center max-w-[200px]">我是你的「游戏开发助手」<br>试试输入：<b>"在节点2添加一个怪物"</b></p>
+                        </div>
+                        <div v-for="(msg, i) in chatHistory" :key="i" class="chat-bubble" :class="msg.role === 'user' ? 'chat-user' : 'chat-ai'">
+                            <span v-html="msg.text"></span>
+                        </div>
+                    </div>
+                    <div class="p-3 border-t border-gray-200 bg-white">
+                        <div class="border border-gray-300 rounded-lg p-2 focus-within:ring-1 focus-within:ring-blue-400 transition-shadow">
+                            <div v-if="selectedNodeId && currentMode === 'canvas'" class="mb-1 inline-flex items-center px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-medium">
+                                <i class="ph ph-corners-out mr-1"></i> {{ getNodeTitle(selectedNodeId) }}
+                                <button @click="selectedNodeId = null" class="ml-1 hover:text-red-500">×</button>
+                            </div>
+                            <textarea v-model="chatInput" @keydown.enter.prevent="sendChat" class="w-full text-xs resize-none outline-none max-h-24 bg-transparent" placeholder="输入需求，如：添加怪物..." rows="2"></textarea>
+                            <div class="flex justify-end mt-1">
+                                <button @click="sendChat" class="px-3 py-1 bg-gray-800 text-white text-xs rounded hover:bg-black transition-colors flex items-center">
+                                    <i class="ph ph-paper-plane-tilt mr-1"></i> 发送
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ===== 中间：画布区域 ===== -->
+                <div v-if="currentMode === 'canvas'" class="flex-1 bg-gray-50 relative overflow-scroll grid-bg" id="canvas-container" @dragover.prevent @drop.prevent="onDropCanvas">
+                    <div v-if="nodes.length === 0" class="empty-canvas-hint">
+                        <div class="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                            <i class="ph ph-plus-circle text-emerald-500 text-3xl"></i>
+                        </div>
+                        <h3 class="text-xl font-bold text-gray-700 mb-3">画布为空</h3>
+                        <p class="text-gray-500 mb-6">点击下方按钮在画布中创建第一个节点</p>
+                        <button @click="addNodeCenter" class="px-6 py-3 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 transition-colors font-medium flex items-center justify-center gap-2 mx-auto mb-3">
+                            <i class="ph ph-plus"></i> 新建节点
+                        </button>
+                        <p class="text-xs text-gray-400 mt-4">或使用右侧面板的"新增节点"按钮</p>
+                    </div>
+                    <div id="canvas-area">
+                        <!-- SVG 连线层 -->
+                        <svg class="connections-layer">
+                            <defs><marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#10b981" /></marker></defs>
+                            <g v-for="(conn, index) in connections" :key="index" class="connection-group">
+                                <path :d="getPath(conn)" class="conn-path-hitbox" />
+                                <path :d="getPath(conn)" class="conn-path-visible" marker-end="url(#arrowhead)" />
+                                <foreignObject :x="getMidPoint(conn).x - 12" :y="getMidPoint(conn).y - 12" width="24" height="24" class="connection-delete-btn">
+                                    <div @click.stop="deleteConnection(index)" title="删除连线" class="w-6 h-6 rounded-full bg-red-500 hover:bg-red-600 text-white flex items-center justify-center shadow-md cursor-pointer transform hover:scale-110 transition-all"><i class="ph ph-x font-bold text-xs"></i></div>
+                                </foreignObject>
+                            </g>
+                            <path v-if="tempConnection" :d="getTempPath()" stroke="#10b981" stroke-width="2" stroke-dasharray="5,5" fill="none"/>
+                        </svg>
+
+                        <!-- 节点渲染（已集成预览按钮） -->
+                        <div v-for="node in nodes" :key="node.id"
+                             :style="{ left: node.x + 'px', top: node.y + 'px', width: node.w + 'px', height: node.h + 'px' }"
+                             class="absolute node-card bg-emerald-100/30 rounded-lg p-2 flex flex-col group select-none"
+                             :class="{ 'selected': selectedNodeId === node.id }"
+                             @click.stop="selectNode(node)"
+                             @mousedown.stop="startDragNode($event, node)"
+                             @dragover.prevent
+                             @drop.stop="onDropNode($event, node)">
+                            
+                            <!-- 节点头部（含预览按钮） -->
+                            <div class="flex justify-between items-center mb-2 px-1 handle cursor-grab active:cursor-grabbing z-20 relative">
+                                <div v-if="editingNodeTitleId !== node.id" @dblclick.stop="startEditNodeTitle(node)" class="node-title-editable text-xs font-semibold text-gray-700 max-w-[100px] truncate">
+                                    {{ node.title }}
+                                </div>
+                                <input v-else ref="nodeTitleInput" v-model="tempNodeTitle" @blur="saveNodeTitle(node)" @keydown.enter="saveNodeTitle(node)" @keydown.esc="cancelEditNodeTitle(node)" class="node-title-input text-xs" type="text" />
+                                <div class="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <!-- 预览按钮 -->
+                                    <button @click.stop="togglePreview(node)" class="p-1 rounded shadow-sm border" :class="node.previewMode ? 'bg-blue-500 text-white' : 'bg-white text-gray-500'" title="预览场景">
+                                        <i class="ph ph-eye"></i>
+                                    </button>
+                                    <button @click.stop="toggleDrawing(node)" :class="{'bg-emerald-500 text-white': node.isDrawing, 'bg-white text-gray-500': !node.isDrawing}" class="p-1 rounded shadow-sm border"><i class="ph ph-pencil-simple"></i></button>
+                                    <button @click.stop="deleteNode(node.id)" class="p-1 hover:bg-red-100 rounded text-red-500 bg-white shadow-sm border"><i class="ph ph-x"></i></button>
+                                </div>
+                            </div>
+
+                            <!-- 节点内容区域：编辑模式 / 预览模式 -->
+                            <div class="flex-1 bg-white rounded border border-gray-100 relative overflow-hidden shadow-inner isolate" 
+                                 :class="{ 'p-0': node.previewMode }" 
+                                 @click.stop="selectNode(node)">
+                                
+                                <!-- 编辑模式：显示组件与画线 -->
+                                <template v-if="!node.previewMode">
+                                    <div v-for="comp in node.components" :key="comp.uid"
+                                         :style="{ left: comp.x + 'px', top: comp.y + 'px', width: comp.w + 'px', height: comp.h + 'px' }"
+                                         class="game-comp"
+                                         :class="[comp.shapeClass, comp.colorClass, {'selected': selectedComponentId === comp.uid}]"
+                                         @mousedown.stop="startDragComponent($event, comp, node)"
+                                         @click.stop="selectComponent(comp, node)">
+                                         <i v-if="comp.icon" :class="comp.icon" class="text-white text-sm pointer-events-none"></i>
+                                         <div class="resize-handle handle-se" @mousedown.stop.prevent="startResizeComponent($event, comp)"></div>
+                                    </div>
+                                    <svg class="absolute top-0 left-0 w-full h-full drawing-layer">
+                                        <g v-for="(d, i) in node.drawings" :key="i" @click.stop="selectDrawing(node.id, i)">
+                                            <path :d="d" class="drawing-hitbox" />
+                                            <path :d="d" class="drawn-line" :class="{'selected-line': isDrawingSelected(node.id, i)}" stroke="#374151" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+                                        </g>
+                                        <path v-if="node.isDrawing && currentDrawingPath" :d="currentDrawingPath" stroke="#374151" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                                    </svg>
+                                    <div v-if="node.isDrawing" class="absolute inset-0 cursor-crosshair z-40 bg-transparent"
+                                         @mousedown.stop="startDrawLine($event, node)" @mousemove="drawingLine($event)" @mouseup="endDrawLine(node)"></div>
+                                </template>
+
+                                <!-- 预览模式：天谕风格场景图 + 文字描述 -->
+                                <template v-else>
+                                    <canvas :id="'preview-canvas-'+node.id" class="preview-canvas absolute top-0 left-0 w-full h-full"></canvas>
+                                    <div class="preview-description">
+                                        <span v-html="generatePreviewDescription(node)"></span>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <!-- 节点缩放手柄 -->
+                            <div class="resize-handle handle-se" @mousedown.stop.prevent="startResizeNode($event, node)"></div>
+
+                            <!-- 快捷编辑弹窗（预览模式下不显示） -->
+                            <div v-if="showQuickEditForNode(node) && !node.previewMode" class="quick-edit-popover" @click.stop>
+                                <div class="quick-edit-title flex justify-between items-center">
+                                    <span>{{ quickEditTitle }}</span>
+                                    <button @click="closeQuickEdit" class="text-gray-400 hover:text-gray-600"><i class="ph ph-x"></i></button>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <button class="w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0"> <i class="ph ph-sparkle"></i> </button>
+                                    <input v-model="quickEditInput" @keydown.enter="submitQuickEdit" type="text" placeholder="说明：... / 新增字段名：值" class="flex-1 text-xs outline-none bg-transparent">
+                                    <button @click="submitQuickEdit" class="text-xs text-emerald-600 font-medium">发送</button>
+                                </div>
+                            </div>
+                            <div class="connector-dot" @mousedown.stop="startConnection($event, node.id)"></div>
+                            <div class="absolute -bottom-8 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity z-40">
+                                 <button @click.stop="addNodeBelow(node)" class="w-6 h-6 rounded-full bg-emerald-500 text-white shadow-lg flex items-center justify-center hover:scale-110 transition-transform"> <i class="ph ph-plus"></i> </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ===== 右侧：组件库 + 属性面板 ===== -->
+                <div v-if="currentMode === 'canvas'" class="w-64 border-l border-gray-200 bg-white flex flex-col shrink-0 z-20">
+                    <div class="p-4 border-b border-gray-100">
+                        <button @click="addNodeCenter" class="w-full py-2 border border-gray-300 rounded text-gray-600 hover:bg-gray-50 text-sm flex items-center justify-center"><i class="ph ph-plus mr-2"></i> 新增节点</button>
+                    </div>
+                    <!-- 组件库 -->
+                    <div class="p-4 flex-1 overflow-y-auto flex flex-col">
+                        <div class="mb-2 flex justify-between items-center cursor-pointer" @click="groups.components = !groups.components">
+                            <span class="text-xs font-bold text-gray-500">组件</span>
+                            <i class="ph ph-caret-up" :class="{'rotate-180': !groups.components}"></i>
+                        </div>
+                        <div v-if="groups.components" class="grid grid-cols-3 gap-4 mb-6 shrink-0">
+                            <div v-for="comp in componentLibrary" :key="comp.id" draggable="true" @dragstart="onDragStart($event, comp)" class="flex flex-col items-center gap-2 cursor-grab group">
+                                <div class="w-10 h-10 flex items-center justify-center rounded-full bg-gray-50 group-hover:bg-gray-100 transition-colors border border-gray-200">
+                                    <div :class="[comp.shapeClass, comp.colorClass]" class="w-6 h-6 flex items-center justify-center shadow-sm">
+                                       <i v-if="comp.icon" :class="comp.icon" class="text-white text-xs"></i>
+                                    </div>
+                                </div>
+                                <span class="text-[10px] text-gray-500">{{ comp.name }}</span>
+                            </div>
+                        </div>
+
+                        <!-- 属性面板 -->
+                        <transition name="fade">
+                            <!-- 组件属性 -->
+                            <div v-if="currentSelectedComponentData" class="mt-auto border-t border-gray-200 pt-4 bg-gray-50 -mx-4 px-4 pb-4 relative">
+                                <div class="mb-3 flex justify-between items-center">
+                                    <span class="text-xs font-bold text-gray-700">组件属性</span>
+                                    <div class="flex gap-1">
+                                        <button @click="openPropertyModal" class="p-1 hover:bg-gray-200 rounded text-gray-600" title="展开大窗口">
+                                            <i class="ph ph-arrows-out-simple"></i>
+                                        </button>
+                                        <i class="ph ph-sliders-horizontal text-gray-400"></i>
+                                    </div>
+                                </div>
+                                <div class="space-y-3">
+                                    <div>
+                                        <label class="text-[10px] text-gray-500 block mb-1">名称</label>
+                                        <input :value="currentSelectedComponentData.name" @input="e => updateComponentName(currentSelectedComponentData, e.target.value)" class="w-full text-xs border border-gray-300 rounded px-2 py-1.5 bg-white focus:border-blue-500 outline-none" />
+                                    </div>
+                                    <div>
+                                        <label class="text-[10px] text-gray-500 block mb-1">类型</label>
+                                        <input disabled :value="currentSelectedComponentData.type" class="w-full text-xs border border-gray-200 rounded px-2 py-1.5 bg-gray-100 text-gray-400" />
+                                    </div>
+                                    <div>
+                                        <label class="text-[10px] text-gray-500 block mb-1">说明</label>
+                                        <textarea :value="currentSelectedComponentData.description" @input="e => updateComponentDescription(currentSelectedComponentData, e.target.value)" class="w-full text-xs border border-gray-300 rounded px-2 py-1.5 bg-white h-16 resize-none outline-none focus:border-blue-500" placeholder="暂无说明..."></textarea>
+                                    </div>
+                                    <div v-if="currentSelectedComponentData.customFields && currentSelectedComponentData.customFields.length">
+                                        <label class="text-[10px] text-gray-500 block mb-1 flex items-center"><span class="custom-field-tag">新增</span> 自定义属性</label>
+                                        <div v-for="(field, idx) in currentSelectedComponentData.customFields" :key="idx" class="custom-field-item">
+                                            <input :value="field.key" @input="e => updateCustomFieldKey(currentSelectedComponentData, idx, e.target.value)" class="w-1/3 text-[10px] border border-gray-300 rounded px-1 py-1 bg-white" placeholder="字段名" />
+                                            <input :value="field.value" @input="e => updateCustomFieldValue(currentSelectedComponentData, idx, e.target.value)" class="flex-1 text-[10px] border border-gray-300 rounded px-1 py-1 bg-white" placeholder="值" />
+                                            <button @click="removeCustomField(currentSelectedComponentData, idx)" class="text-red-400 hover:text-red-600"><i class="ph ph-trash"></i></button>
+                                        </div>
+                                    </div>
+                                    <div v-else class="text-[10px] text-gray-400 italic">无自定义属性，可通过快捷编辑添加</div>
+                                </div>
+                            </div>
+                            <!-- 节点属性 -->
+                            <div v-else-if="selectedNodeId && !selectedComponentId" class="mt-auto border-t border-gray-200 pt-4 bg-gray-50 -mx-4 px-4 pb-4 relative">
+                                <div class="mb-3 flex justify-between items-center">
+                                    <span class="text-xs font-bold text-gray-700">节点属性</span>
+                                    <div class="flex gap-1">
+                                        <button @click="openNodePropertyModal" class="p-1 hover:bg-gray-200 rounded text-gray-600" title="展开大窗口">
+                                            <i class="ph ph-arrows-out-simple"></i>
+                                        </button>
+                                        <i class="ph ph-sliders-horizontal text-gray-400"></i>
+                                    </div>
+                                </div>
+                                <div class="space-y-3">
+                                    <div>
+                                        <label class="text-[10px] text-gray-500 block mb-1">节点名称</label>
+                                        <input :value="getCurrentNode?.title" @input="e => updateNodeTitle(getCurrentNode, e.target.value)" class="w-full text-xs border border-gray-300 rounded px-2 py-1.5 bg-white focus:border-blue-500 outline-none" />
+                                    </div>
+                                    <div>
+                                        <label class="text-[10px] text-gray-500 block mb-1">类型</label>
+                                        <input disabled value="关卡节点" class="w-full text-xs border border-gray-200 rounded px-2 py-1.5 bg-gray-100 text-gray-400" />
+                                    </div>
+                                    <div>
+                                        <label class="text-[10px] text-gray-500 block mb-1">说明</label>
+                                        <textarea :value="getCurrentNode?.description" @input="e => updateNodeDescription(getCurrentNode, e.target.value)" class="w-full text-xs border border-gray-300 rounded px-2 py-1.5 bg-white h-16 resize-none outline-none focus:border-blue-500" placeholder="节点说明..."></textarea>
+                                    </div>
+                                    <div v-if="getCurrentNode?.customFields && getCurrentNode.customFields.length">
+                                        <label class="text-[10px] text-gray-500 block mb-1 flex items-center"><span class="custom-field-tag">新增</span> 自定义属性</label>
+                                        <div v-for="(field, idx) in getCurrentNode.customFields" :key="idx" class="custom-field-item">
+                                            <input :value="field.key" @input="e => updateNodeCustomFieldKey(getCurrentNode, idx, e.target.value)" class="w-1/3 text-[10px] border border-gray-300 rounded px-1 py-1 bg-white" placeholder="字段名" />
+                                            <input :value="field.value" @input="e => updateNodeCustomFieldValue(getCurrentNode, idx, e.target.value)" class="flex-1 text-[10px] border border-gray-300 rounded px-1 py-1 bg-white" placeholder="值" />
+                                            <button @click="removeNodeCustomField(getCurrentNode, idx)" class="text-red-400 hover:text-red-600"><i class="ph ph-trash"></i></button>
+                                        </div>
+                                    </div>
+                                    <div v-else class="text-[10px] text-gray-400 italic">无自定义属性，可通过快捷编辑添加</div>
+                                </div>
+                            </div>
+                        </transition>
+                    </div>
+                </div>
+
+                <!-- SPEC 模式（占位） -->
+                <div v-if="currentMode === 'spec'" class="flex-1 bg-white relative overflow-auto">
+                    <div class="spec-container" @mouseup="handleSpecTextSelection">
+                        <div class="spec-content">
+                            <div class="spec-content-editable" contenteditable="true" @input="updateSpecContent" @focus="handleSpecFocus" @blur="handleSpecBlur" v-html="specHTML" ref="specEditable"></div>
+                        </div>
+                        <div v-if="showSpecQuickEdit" :style="{top: specQuickEditPos.y + 'px', left: specQuickEditPos.x + 'px'}" class="spec-quick-edit-popover" @click.stop>
+                            <div class="mb-2"><span class="text-xs font-medium text-gray-700">编辑选中文本</span><button @click="closeSpecQuickEdit" class="float-right text-gray-400 hover:text-gray-600"><i class="ph ph-x"></i></button></div>
+                            <textarea v-model="specQuickEditText" class="w-full text-sm border border-gray-300 rounded px-3 py-2 mb-3 h-24 resize-none outline-none focus:border-blue-500" placeholder="输入新的内容..."></textarea>
+                            <div class="flex justify-end gap-2"><button @click="applySpecQuickEdit" class="px-4 py-1.5 bg-emerald-500 text-white text-sm rounded hover:bg-emerald-600">应用修改</button><button @click="closeSpecQuickEdit" class="px-4 py-1.5 border border-gray-300 text-gray-700 text-sm rounded hover:bg-gray-50">取消</button></div>
+                        </div>
+                        <div v-if="showSpecAIOptimize" :style="{top: specAIOptimizePos.y + 'px', left: specAIOptimizePos.x + 'px'}" class="spec-ai-optimize-popover" @click.stop>
+                            <div class="mb-2 flex justify-between items-center"><span class="text-xs font-medium text-gray-700">AI 优化选中文本</span><button @click="closeSpecAIOptimize" class="text-gray-400 hover:text-gray-600"><i class="ph ph-x"></i></button></div>
+                            <div class="mb-3"><div class="text-xs text-gray-500 mb-1">选中内容:</div><div class="p-2 border border-gray-200 rounded text-sm bg-gray-50 max-h-24 overflow-y-auto">{{ selectedSpecText }}</div></div>
+                            <div class="mb-3"><div class="text-xs text-gray-500 mb-1">优化需求:</div><textarea v-model="specAIOptimizePrompt" class="w-full text-sm border border-gray-300 rounded px-3 py-2 h-20 resize-none outline-none focus:border-blue-500" placeholder="输入优化需求..."></textarea></div>
+                            <div class="flex justify-end gap-2"><button @click="applySpecAIOptimize" class="px-4 py-1.5 bg-emerald-500 text-white text-sm rounded hover:bg-emerald-600 flex items-center gap-1" :disabled="isAIOptimizing"><i v-if="isAIOptimizing" class="ph ph-circle-notch animate-spin"></i><i v-else class="ph ph-magic-wand"></i>{{ isAIOptimizing ? '优化中...' : '开始优化' }}</button><button @click="closeSpecAIOptimize" class="px-4 py-1.5 border border-gray-300 text-gray-700 text-sm rounded hover:bg-gray-50">取消</button></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 运行弹窗（完整） -->
+            <div v-if="showRunConfirm" class="confirm-modal">
+                <div class="confirm-content">
+                    <div class="mb-6"><h3 class="text-lg font-bold text-gray-900 mb-2">确认运行游戏</h3><p class="text-gray-600">请您检查玩法内容是否正确，确认后我将为您打开游戏引擎</p></div>
+                    <div class="flex justify-end gap-3"><button @click="cancelRun" class="px-4 py-2 border border-gray-300 text-gray-700 rounded hover:bg-gray-50 transition-colors">取消</button><button @click="confirmRun" class="px-4 py-2 bg-black text-white rounded hover:bg-gray-800 transition-colors">确认运行</button></div>
+                </div>
+            </div>
+            <div v-if="showProgress" class="progress-modal">
+                <div class="progress-content">
+                    <div class="mb-4"><h3 class="text-lg font-bold text-gray-900 mb-2">AI 生成中...</h3><p class="text-gray-600">正在根据您的设计生成游戏内容，请稍候</p></div>
+                    <div class="progress-bar"><div class="progress-fill" :style="{width: progress + '%'}"></div></div>
+                    <p class="text-sm text-gray-500">{{ progress }}% 已完成</p>
+                </div>
+            </div>
+            <div v-if="showEngineWindow" class="engine-modal">
+                <div class="engine-content">
+                    <div class="mb-6"><h3 class="text-lg font-bold text-gray-900 mb-2">游戏引擎已启动</h3><p class="text-gray-600">您可以在以下窗口查看游戏运行效果</p></div>
+                    <div class="engine-window">
+                        <div class="log-line">Unity 2022.3.1f1 - 游戏开发智能体项目</div>
+                        <div class="log-line">初始化游戏场景...</div>
+                        <div class="log-line">加载节点: 节点1 (包含 2 个组件)</div>
+                        <div class="log-line">加载节点: 节点2 (包含 1 个组件)</div>
+                        <div class="log-line">建立节点连接: 节点1 → 节点2</div>
+                        <div class="log-line">初始化玩家出生点...</div>
+                        <div class="log-line">初始化怪物AI...</div>
+                        <div class="log-line">加载游戏资源...</div>
+                        <div class="log-line">游戏场景加载完成!</div>
+                        <div class="log-line">>>> 按空格键开始游戏 <<<</div>
+                    </div>
+                    <div class="mt-6 flex justify-end gap-3"><button @click="closeEngineWindow" class="px-4 py-2 border border-gray-300 text-gray-700 rounded hover:bg-gray-50 transition-colors">关闭引擎</button><button @click="restartEngine" class="px-4 py-2 bg-emerald-600 text-white rounded hover:bg-emerald-700 transition-colors">重新启动</button></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 属性大弹窗（组件） -->
+        <div v-if="showPropertyModal" class="property-modal" @click.self="showPropertyModal = false">
+            <div class="property-modal-content">
+                <div class="flex justify-between items-center mb-4"><h3 class="font-bold text-lg">组件属性 - 详细</h3><button @click="showPropertyModal = false" class="text-gray-400 hover:text-gray-600"><i class="ph ph-x"></i></button></div>
+                <div v-if="modalComponentData" class="space-y-4">
+                    <div><label class="text-xs font-medium text-gray-600 block mb-1">名称</label><input :value="modalComponentData.name" @input="e => updateComponentName(modalComponentData, e.target.value)" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" /></div>
+                    <div><label class="text-xs font-medium text-gray-600 block mb-1">类型</label><input disabled :value="modalComponentData.type" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-gray-50" /></div>
+                    <div><label class="text-xs font-medium text-gray-600 block mb-1">说明</label><textarea :value="modalComponentData.description" @input="e => updateComponentDescription(modalComponentData, e.target.value)" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm h-32 resize-none" placeholder="组件详细说明..."></textarea></div>
+                    <div v-if="modalComponentData.customFields && modalComponentData.customFields.length">
+                        <label class="text-xs font-medium text-gray-600 block mb-1">自定义属性</label>
+                        <div v-for="(field, idx) in modalComponentData.customFields" :key="idx" class="flex items-center gap-2 mb-2">
+                            <input :value="field.key" @input="e => updateCustomFieldKey(modalComponentData, idx, e.target.value)" class="w-1/3 text-xs border border-gray-300 rounded px-2 py-1" />
+                            <input :value="field.value" @input="e => updateCustomFieldValue(modalComponentData, idx, e.target.value)" class="flex-1 text-xs border border-gray-300 rounded px-2 py-1" />
+                            <button @click="removeCustomField(modalComponentData, idx)" class="text-red-400 hover:text-red-600"><i class="ph ph-trash"></i></button>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-6 flex justify-end"><button @click="showPropertyModal = false" class="px-4 py-2 bg-gray-200 rounded-lg text-sm">关闭</button></div>
+            </div>
+        </div>
+        <!-- 节点属性大弹窗 -->
+        <div v-if="showNodePropertyModal" class="property-modal" @click.self="showNodePropertyModal = false">
+            <div class="property-modal-content">
+                <div class="flex justify-between items-center mb-4"><h3 class="font-bold text-lg">节点属性 - 详细</h3><button @click="showNodePropertyModal = false" class="text-gray-400 hover:text-gray-600"><i class="ph ph-x"></i></button></div>
+                <div v-if="modalNodeData" class="space-y-4">
+                    <div><label class="text-xs font-medium text-gray-600 block mb-1">节点名称</label><input :value="modalNodeData.title" @input="e => updateNodeTitle(modalNodeData, e.target.value)" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" /></div>
+                    <div><label class="text-xs font-medium text-gray-600 block mb-1">类型</label><input disabled value="关卡节点" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-gray-50" /></div>
+                    <div><label class="text-xs font-medium text-gray-600 block mb-1">说明</label><textarea :value="modalNodeData.description" @input="e => updateNodeDescription(modalNodeData, e.target.value)" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm h-32 resize-none" placeholder="节点详细说明..."></textarea></div>
+                    <div v-if="modalNodeData.customFields && modalNodeData.customFields.length">
+                        <label class="text-xs font-medium text-gray-600 block mb-1">自定义属性</label>
+                        <div v-for="(field, idx) in modalNodeData.customFields" :key="idx" class="flex items-center gap-2 mb-2">
+                            <input :value="field.key" @input="e => updateNodeCustomFieldKey(modalNodeData, idx, e.target.value)" class="w-1/3 text-xs border border-gray-300 rounded px-2 py-1" />
+                            <input :value="field.value" @input="e => updateNodeCustomFieldValue(modalNodeData, idx, e.target.value)" class="flex-1 text-xs border border-gray-300 rounded px-2 py-1" />
+                            <button @click="removeNodeCustomField(modalNodeData, idx)" class="text-red-400 hover:text-red-600"><i class="ph ph-trash"></i></button>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-6 flex justify-end"><button @click="showNodePropertyModal = false" class="px-4 py-2 bg-gray-200 rounded-lg text-sm">关闭</button></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, computed, reactive, nextTick } = Vue;
+        createApp({
+            setup() {
+                // ---------- 页面/项目状态 ----------
+                const currentPage = ref('home');
+                const projects = ref([
+                    { id: 1, name: '平台跳跃冒险', description: '一个2D平台跳跃游戏', type: '2D游戏', category: '平台游戏', updatedAt: new Date('2023-11-10'), nodeCount: 5, collaborators: [1,2,3], isNew: true },
+                    { id: 2, name: '射击游戏原型', description: '第一人称射击游戏原型设计', type: '3D游戏', category: '射击游戏', updatedAt: new Date('2023-11-05'), nodeCount: 3, collaborators: [1], isNew: false },
+                    { id: 3, name: '解谜游戏关卡', description: '基于物理的解谜游戏关卡设计', type: '2D游戏', category: '解谜游戏', updatedAt: new Date('2023-10-28'), nodeCount: 7, collaborators: [1,2], isNew: false },
+                    { id: 4, name: 'RPG游戏世界', description: '角色扮演游戏的世界地图设计', type: '3D游戏', category: '角色扮演', updatedAt: new Date('2023-10-15'), nodeCount: 12, collaborators: [1,2,3,4], isNew: false }
+                ]);
+                const currentProject = ref({ id: null, name: '', description: '', updatedAt: new Date() });
+                const groups = reactive({ components: true });
+
+                // ---------- 组件库（已包含摄像机）----------
+                const componentLibrary = [
+                    { id: 1, name: '玩家出生点', keywords: ['玩家','出生','主角'], type: 'spawn', shapeClass: 'shape-circle', colorClass: 'bg-emerald-400', icon: 'ph-person-simple-walk', w: 30, h: 30 },
+                    { id: 2, name: '怪物', keywords: ['怪物','敌人','enemy','怪'], type: 'enemy', shapeClass: 'shape-square', colorClass: 'bg-gray-500', icon: 'ph-skull', w: 30, h: 30 },
+                    { id: 3, name: '障碍物', keywords: ['障碍','墙','石头'], type: 'obstacle', shapeClass: 'shape-triangle', colorClass: '', icon: '', w: 0, h: 0 },
+                    { id: 4, name: '陷阱机关', keywords: ['陷阱','火','机关','刺'], type: 'trap', shapeClass: 'shape-square', colorClass: 'bg-red-400', icon: 'ph-fire', w: 30, h: 30 },
+                    { id: 5, name: '巡逻范围', keywords: ['巡逻','范围','圈'], type: 'area', shapeClass: 'shape-circle', colorClass: 'border-2 border-dashed border-gray-800 bg-transparent', icon: '', w: 100, h: 100 },
+                    { id: 6, name: '摄像机', keywords: ['摄像机','相机','camera','镜头'], type: 'camera', shapeClass: 'shape-circle', colorClass: 'bg-blue-500', icon: 'ph-camera', w: 30, h: 30 }
+                ];
+
+                // ---------- 画布数据 ----------
+                const nodes = ref([]);
+                const connections = ref([]);
+                const selectedNodeId = ref(null);
+                const selectedComponentId = ref(null);
+                const selectedDrawing = ref(null);
+                const chatInput = ref('');
+                const quickEditInput = ref('');
+                const chatHistory = ref([]);
+                const chatContainer = ref(null);
+                let dragItem = null, dragType = null, resizeItem = null, resizeType = null;
+                let startX, startY, startW, startH, initialLeft, initialTop;
+                const tempConnection = ref(null);
+                const currentDrawingPath = ref('');
+                let drawingPoints = [];
+
+                // ---------- 配置弹窗 ----------
+                const showConfigDialog = ref(false);
+                const configRootPath = ref('D:/GameProjects');
+                function saveConfigPath() { alert(`代码根目录已设为: ${configRootPath.value}`); showConfigDialog.value = false; }
+
+                // ---------- 节点标题编辑 ----------
+                const editingNodeTitleId = ref(null);
+                const tempNodeTitle = ref('');
+                function startEditNodeTitle(node) { editingNodeTitleId.value = node.id; tempNodeTitle.value = node.title; nextTick(() => { document.querySelector('.node-title-input')?.focus(); }); }
+                function saveNodeTitle(node) { if (editingNodeTitleId.value === node.id && tempNodeTitle.value.trim()) { node.title = tempNodeTitle.value.trim(); markNeedSync(); } editingNodeTitleId.value = null; }
+                function cancelEditNodeTitle(node) { editingNodeTitleId.value = null; }
+
+                // ---------- 节点/组件 属性增强（增加 previewMode）----------
+                function enhanceNode(node) {
+                    if (!node.description) node.description = '';
+                    if (!node.customFields) node.customFields = [];
+                    if (node.previewMode === undefined) node.previewMode = false;
+                    return node;
+                }
+                function enhanceComponent(comp) {
+                    if (!comp.description) comp.description = '';
+                    if (!comp.customFields) comp.customFields = [];
+                    return comp;
+                }
+
+                // 节点属性更新
+                function updateNodeTitle(node, newTitle) { if (node) { node.title = newTitle; markNeedSync(); } }
+                function updateNodeDescription(node, newDesc) { if (node) { node.description = newDesc; markNeedSync(); } }
+                function updateNodeCustomFieldKey(node, idx, key) { if (node?.customFields?.[idx]) { node.customFields[idx].key = key; markNeedSync(); } }
+                function updateNodeCustomFieldValue(node, idx, val) { if (node?.customFields?.[idx]) { node.customFields[idx].value = val; markNeedSync(); } }
+                function removeNodeCustomField(node, idx) { if (node?.customFields) { node.customFields.splice(idx, 1); markNeedSync(); } }
+                function addNodeCustomField(node, key, value) { if (!node.customFields) node.customFields = []; node.customFields.push({ key, value }); markNeedSync(); }
+
+                // 组件属性更新
+                function updateComponentName(comp, newName) { if (comp) { comp.name = newName; markNeedSync(); } }
+                function updateComponentDescription(comp, newDesc) { if (comp) { comp.description = newDesc; markNeedSync(); } }
+                function updateCustomFieldKey(comp, idx, key) { if (comp?.customFields?.[idx]) { comp.customFields[idx].key = key; markNeedSync(); } }
+                function updateCustomFieldValue(comp, idx, val) { if (comp?.customFields?.[idx]) { comp.customFields[idx].value = val; markNeedSync(); } }
+                function removeCustomField(comp, idx) { if (comp?.customFields) { comp.customFields.splice(idx, 1); markNeedSync(); } }
+                function addCustomField(comp, key, value) { if (!comp.customFields) comp.customFields = []; comp.customFields.push({ key, value }); markNeedSync(); }
+
+                // ---------- 属性大弹窗 ----------
+                const showPropertyModal = ref(false);
+                const modalComponentData = ref(null);
+                function openPropertyModal() { if (currentSelectedComponentData.value) { modalComponentData.value = currentSelectedComponentData.value; showPropertyModal.value = true; } }
+                const showNodePropertyModal = ref(false);
+                const modalNodeData = ref(null);
+                function openNodePropertyModal() { const node = nodes.value.find(n => n.id === selectedNodeId.value); if (node) { modalNodeData.value = node; showNodePropertyModal.value = true; } }
+
+                // ---------- QuickEdit ----------
+                function showQuickEditForNode(node) {
+                    if (selectedNodeId.value === node.id) return true;
+                    if (selectedComponentId.value) return node.components.some(c => c.uid === selectedComponentId.value);
+                    return false;
+                }
+                const quickEditTitle = computed(() => {
+                    if (selectedComponentId.value) {
+                        for (let n of nodes.value) {
+                            const comp = n.components.find(c => c.uid === selectedComponentId.value);
+                            if (comp) return `${comp.name} 快捷编辑`;
+                        }
+                    }
+                    if (selectedNodeId.value) return '节点快捷编辑';
+                    return '快捷编辑';
+                });
+                function closeQuickEdit() { if (selectedComponentId.value) selectedComponentId.value = null; else if (selectedNodeId.value) selectedNodeId.value = null; quickEditInput.value = ''; }
+
+                // 组件级 AI 指令
+                function processAIInstructionForComponent(text, comp, node) {
+                    if (!comp) return { success: false, msg: '未指定组件' };
+                    if (text.includes('说明') || text.includes('描述')) {
+                        let desc = text.replace(/.*?(说明|描述)[:：]?\s*/, '').trim();
+                        if (desc) { comp.description = desc; markNeedSync(); return { success: true, msg: `已更新组件【${comp.name}】说明: ${desc}` }; }
+                    }
+                    if (text.includes('改名') || text.includes('重命名')) {
+                        let newName = text.replace(/.*?(改名|重命名)[:：]?\s*/, '').trim();
+                        if (newName) { comp.name = newName; markNeedSync(); return { success: true, msg: `组件已重命名为: ${newName}` }; }
+                    }
+                    if (text.includes('新增')) {
+                        let match = text.match(/新增([^：:]+)[：:]\s*(.+)/);
+                        if (match) {
+                            let key = match[1].trim();
+                            let value = match[2].trim();
+                            addCustomField(comp, key, value);
+                            return { success: true, msg: `为组件【${comp.name}】新增属性: ${key} = ${value}` };
+                        }
+                    }
+                    return { success: false, msg: `无法理解针对组件的指令: "${text}"` };
+                }
+                // 节点级 AI 指令
+                function processAIInstruction(text, targetNode) {
+                    if (!targetNode) return { success: false, msg: "请先选择一个节点" };
+                    if (text.includes('说明') || text.includes('描述')) {
+                        let desc = text.replace(/.*?(说明|描述)[:：]?\s*/, '').trim();
+                        if (desc) { targetNode.description = desc; markNeedSync(); return { success: true, msg: `已更新节点【${targetNode.title}】说明: ${desc}` }; }
+                    }
+                    if (text.includes('新增')) {
+                        let match = text.match(/新增([^：:]+)[：:]\s*(.+)/);
+                        if (match) {
+                            let key = match[1].trim();
+                            let value = match[2].trim();
+                            addNodeCustomField(targetNode, key, value);
+                            return { success: true, msg: `为节点【${targetNode.title}】新增属性: ${key} = ${value}` };
+                        }
+                    }
+                    let matchedComp = componentLibrary.find(c => c.keywords.some(k => text.includes(k)));
+                    if (matchedComp) {
+                        const newInstance = enhanceComponent({ ...matchedComp, uid: Date.now(), x: 20 + Math.random()*(targetNode.w-60), y: 20 + Math.random()*(targetNode.h-60) });
+                        if(newInstance.shapeClass === 'shape-triangle') { newInstance.w = 40; newInstance.h = 35; }
+                        targetNode.components.push(newInstance);
+                        markNeedSync();
+                        return { success: true, msg: `已在 <b>${targetNode.title}</b> 添加【${matchedComp.name}】` };
+                    }
+                    if (text.includes("删除") || text.includes("清空")) { targetNode.components = []; markNeedSync(); return { success: true, msg: `已清空 <b>${targetNode.title}</b> 所有组件` }; }
+                    return { success: false, msg: `不理解指令 "${text}"` };
+                }
+                function submitQuickEdit() {
+                    if (!quickEditInput.value.trim()) return;
+                    const text = quickEditInput.value;
+                    let targetNode = null, targetComp = null;
+                    if (selectedComponentId.value) {
+                        for (let n of nodes.value) {
+                            const comp = n.components.find(c => c.uid === selectedComponentId.value);
+                            if (comp) { targetComp = comp; targetNode = n; break; }
+                        }
+                    } else if (selectedNodeId.value) {
+                        targetNode = nodes.value.find(n => n.id === selectedNodeId.value);
+                    }
+                    chatHistory.value.push({ role: 'user', text: `[快捷编辑] ${text}` });
+                    setTimeout(() => {
+                        let res = '';
+                        if (targetComp) res = processAIInstructionForComponent(text, targetComp, targetNode).msg;
+                        else if (targetNode) res = processAIInstruction(text, targetNode).msg;
+                        else res = '请先选中节点或组件';
+                        chatHistory.value.push({ role: 'ai', text: res });
+                        nextTick(() => { if(chatContainer.value) chatContainer.value.scrollTop = chatContainer.value.scrollHeight; });
+                    }, 300);
+                    quickEditInput.value = '';
+                    markNeedSync();
+                }
+
+                // ---------- 预览功能 ----------
+                function togglePreview(node) {
+                    node.previewMode = !node.previewMode;
+                    if (node.previewMode) {
+                        nextTick(() => { drawPreviewCanvas(node); });
+                    }
+                    markNeedSync();
+                }
+                function drawPreviewCanvas(node) {
+                    const canvasId = 'preview-canvas-' + node.id;
+                    const canvas = document.getElementById(canvasId);
+                    if (!canvas) return;
+                    const ctx = canvas.getContext('2d');
+                    const w = canvas.clientWidth;
+                    const h = canvas.clientHeight;
+                    canvas.width = w;
+                    canvas.height = h;
+                    // 背景
+                    const gradient = ctx.createLinearGradient(0, 0, 0, h);
+                    gradient.addColorStop(0, '#79b8d1');
+                    gradient.addColorStop(0.7, '#487a9e');
+                    gradient.addColorStop(1, '#2d5a7a');
+                    ctx.fillStyle = gradient;
+                    ctx.fillRect(0, 0, w, h);
+                    ctx.fillStyle = 'rgba(255,255,255,0.2)';
+                    for (let i = 0; i < 3; i++) {
+                        ctx.beginPath();
+                        ctx.arc(w * (0.2 + i * 0.3), h * 0.2, 15, 0, Math.PI * 2);
+                        ctx.arc(w * (0.25 + i * 0.3), h * 0.15, 20, 0, Math.PI * 2);
+                        ctx.arc(w * (0.15 + i * 0.3), h * 0.18, 18, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    // 绘制组件
+                    node.components.forEach(comp => {
+                        let x = (comp.x / node.w) * w;
+                        let y = (comp.y / node.h) * h;
+                        let sizeW = (comp.w / node.w) * w;
+                        let sizeH = (comp.h / node.h) * h;
+                        if (comp.shapeClass === 'shape-triangle') { sizeW = 30; sizeH = 30; }
+                        ctx.save();
+                        ctx.shadowColor = 'rgba(0,0,0,0.5)';
+                        ctx.shadowBlur = 6;
+                        ctx.shadowOffsetY = 2;
+                        if (comp.type === 'spawn') {
+                            ctx.fillStyle = '#4ade80'; ctx.shadowColor = '#22c55e';
+                            ctx.beginPath(); ctx.arc(x, y, sizeW/2, 0, 2 * Math.PI); ctx.fill();
+                            ctx.fillStyle = 'white'; ctx.font = 'bold 12px "Phosphor", sans-serif'; ctx.fillText('🧝', x-8, y-8);
+                        } else if (comp.type === 'enemy') {
+                            ctx.fillStyle = '#6b7280'; ctx.shadowColor = '#374151';
+                            ctx.fillRect(x - sizeW/2, y - sizeH/2, sizeW, sizeH);
+                            ctx.fillStyle = 'white'; ctx.font = 'bold 12px "Phosphor"'; ctx.fillText('👾', x-8, y-8);
+                        } else if (comp.type === 'obstacle') {
+                            ctx.fillStyle = '#f59e0b'; ctx.shadowColor = '#b45309';
+                            ctx.beginPath(); ctx.moveTo(x, y - sizeH/1.5); ctx.lineTo(x + sizeW/1.5, y + sizeH/2); ctx.lineTo(x - sizeW/1.5, y + sizeH/2); ctx.closePath(); ctx.fill();
+                        } else if (comp.type === 'trap') {
+                            ctx.fillStyle = '#ef4444'; ctx.shadowColor = '#b91c1c';
+                            ctx.fillRect(x - sizeW/2, y - sizeH/2, sizeW, sizeH);
+                            ctx.fillStyle = 'white'; ctx.font = 'bold 12px "Phosphor"'; ctx.fillText('🔥', x-8, y-8);
+                        } else if (comp.type === 'area') {
+                            ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
+                            ctx.beginPath(); ctx.arc(x, y, sizeW/2, 0, 2 * Math.PI); ctx.stroke();
+                            ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fill();
+                        } else if (comp.type === 'camera') {
+                            ctx.fillStyle = '#3b82f6'; ctx.shadowColor = '#1e3a8a';
+                            ctx.beginPath(); ctx.arc(x, y, sizeW/2, 0, 2 * Math.PI); ctx.fill();
+                            ctx.fillStyle = 'white'; ctx.font = 'bold 12px "Phosphor"'; ctx.fillText('📷', x-8, y-8);
+                        }
+                        ctx.restore();
+                        ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.shadowColor = 'black'; ctx.shadowBlur = 3;
+                        ctx.fillText(comp.name, x - 15, y - 20);
+                    });
+                    // 连接箭头示意
+                    connections.value.forEach(conn => {
+                        if (conn.from === node.id) {
+                            let toNode = nodes.value.find(n => n.id === conn.to);
+                            if (toNode) { ctx.fillStyle = 'rgba(255,255,0,0.7)'; ctx.font = 'bold 14px "Phosphor"'; ctx.fillText('➡️', w-25, h/2); }
+                        }
+                    });
+                }
+                function generatePreviewDescription(node) {
+                    let desc = `<strong>${node.title}</strong>`;
+                    if (node.description) desc += ` · ${node.description}`;
+                    if (node.components.length > 0) {
+                        desc += `<br><span class="text-blue-200">组件：</span>`;
+                        node.components.forEach((comp, idx) => {
+                            desc += `${comp.name}`;
+                            if (comp.description) desc += `(${comp.description})`;
+                            if (idx < node.components.length-1) desc += `, `;
+                        });
+                    } else { desc += `<span class="text-gray-300"> · 空节点</span>`; }
+                    return desc;
+                }
+
+                // ---------- 项目操作 ----------
+                const formatDate = (date) => {
+                    const d = new Date(date); const now = new Date(); const diffDays = Math.floor(Math.abs(now-d)/(1000*60*60*24));
+                    if(diffDays===0)return'今天'; if(diffDays===1)return'昨天'; if(diffDays<7)return`${diffDays}天前`; return d.toLocaleDateString('zh-CN',{month:'short',day:'numeric'});
+                };
+                function createNewProject() {
+                    const newId = projects.value.length?Math.max(...projects.value.map(p=>p.id))+1:1;
+                    const newProject = { id: newId, name: `新项目${newId}`, description: '这是一个新创建的游戏设计项目', type: '2D游戏', category: '通用', updatedAt: new Date(), nodeCount: 0, collaborators: [1], isNew: true };
+                    projects.value.unshift(newProject);
+                    openProject(newId, true);
+                }
+                function openProject(projectId, isNew = false) {
+                    const project = projects.value.find(p=>p.id===projectId);
+                    if(!project) return;
+                    currentProject.value = { id: project.id, name: project.name, description: project.description, updatedAt: project.updatedAt };
+                    if(isNew){ nodes.value = []; connections.value = []; }
+                    else { loadProjectData(projectId); }
+                    currentPage.value = 'canvas';
+                    currentMode.value = 'canvas';
+                    selectedNodeId.value = null; selectedComponentId.value = null; selectedDrawing.value = null;
+                    chatHistory.value = []; needSync.value = false;
+                    generateSpecContent();
+                }
+                function loadProjectData(projectId) {
+                    if (projectId === 1) {
+                        nodes.value = [
+                            enhanceNode({ id:1, title:'起点区域', x:100, y:100, w:250, h:250, components:[ enhanceComponent({ uid:101, name:'玩家出生点', type:'spawn', shapeClass:'shape-circle', colorClass:'bg-emerald-400', icon:'ph-person-simple-walk', w:30, h:30, x:50, y:50 }) ], isDrawing:false, drawings:[] }),
+                            enhanceNode({ id:2, title:'平台跳跃区', x:450, y:150, w:200, h:150, components:[ enhanceComponent({ uid:201, name:'怪物', type:'enemy', shapeClass:'shape-square', colorClass:'bg-gray-500', icon:'ph-skull', w:30, h:30, x:30, y:30 }), enhanceComponent({ uid:202, name:'陷阱机关', type:'trap', shapeClass:'shape-square', colorClass:'bg-red-400', icon:'ph-fire', w:30, h:30, x:100, y:60 }) ], isDrawing:false, drawings:[] }),
+                            enhanceNode({ id:3, title:'终点区域', x:750, y:200, w:220, h:180, components:[ enhanceComponent({ uid:301, name:'巡逻范围', type:'area', shapeClass:'shape-circle', colorClass:'border-2 border-dashed border-gray-800 bg-transparent', icon:'', w:80, h:80, x:70, y:50 }) ], isDrawing:false, drawings:[] })
+                        ];
+                        connections.value = [{ from:1, to:2 }, { from:2, to:3 }];
+                    } else if (projectId === 2) {
+                        nodes.value = [
+                            enhanceNode({ id:1, title:'出生点', x:150, y:150, w:220, h:180, components:[ enhanceComponent({ uid:101, name:'玩家出生点', type:'spawn', shapeClass:'shape-circle', colorClass:'bg-emerald-400', icon:'ph-person-simple-walk', w:30, h:30, x:40, y:40 }) ], isDrawing:false, drawings:[] }),
+                            enhanceNode({ id:2, title:'战斗区域', x:500, y:120, w:280, h:200, components:[ enhanceComponent({ uid:201, name:'障碍物', type:'obstacle', shapeClass:'shape-triangle', colorClass:'', icon:'', w:40, h:35, x:60, y:30 }), enhanceComponent({ uid:202, name:'障碍物', type:'obstacle', shapeClass:'shape-triangle', colorClass:'', icon:'', w:40, h:35, x:150, y:80 }) ], isDrawing:false, drawings:[] })
+                        ];
+                        connections.value = [{ from:1, to:2 }];
+                    } else {
+                        nodes.value = [
+                            enhanceNode({ id:1, title:'节点1', x:100, y:100, w:250, h:250, components:[], isDrawing:false, drawings:[] }),
+                            enhanceNode({ id:2, title:'节点2', x:450, y:150, w:200, h:150, components:[], isDrawing:false, drawings:[] })
+                        ];
+                        connections.value = [{ from:1, to:2 }];
+                    }
+                }
+                function goToHome() {
+                    if(currentProject.value.id) {
+                        const idx = projects.value.findIndex(p=>p.id===currentProject.value.id);
+                        if(idx!==-1){ projects.value[idx].updatedAt = new Date(); projects.value[idx].nodeCount = nodes.value.length; }
+                    }
+                    currentPage.value = 'home';
+                }
+
+                // ---------- 选中项计算属性 ----------
+                const currentSelectedComponentData = computed(() => {
+                    if (!selectedComponentId.value) return null;
+                    for (const node of nodes.value) {
+                        const comp = node.components.find(c => c.uid === selectedComponentId.value);
+                        if (comp) return comp;
+                    }
+                    return null;
+                });
+                const getCurrentNode = computed(() => nodes.value.find(n => n.id === selectedNodeId.value));
+
+                // ---------- SPEC 相关 ----------
+                const currentMode = ref('canvas');
+                const specContent = ref('');
+                const specHTML = ref('');
+                const needSync = ref(false);
+                const showSpecQuickEdit = ref(false);
+                const specQuickEditText = ref('');
+                const specQuickEditPos = reactive({x:0,y:0});
+                const showSpecAIOptimize = ref(false);
+                const specAIOptimizePrompt = ref('');
+                const specAIOptimizePos = reactive({x:0,y:0});
+                const isAIOptimizing = ref(false);
+                const aiOptimizedElements = ref([]);
+                const specEditable = ref(null);
+                let selectedSpecText = '', selectedSpecRange = null;
+                function generateSpecContent() {
+                    let md = `# ${currentProject.value.name} - 游戏关卡设计 SPEC\n\n**生成时间**: ${new Date().toLocaleString('zh-CN')}\n\n## 关卡节点设计\n\n`;
+                    nodes.value.forEach(node=>{
+                        md+=`### ${node.title}\n\n- **位置**: (${node.x}, ${node.y})\n- **尺寸**: ${node.w} × ${node.h}\n`;
+                        if(node.description) md+=`- **说明**: ${node.description}\n`;
+                        if(node.components.length>0){ md+=`- **包含组件**:\n`; node.components.forEach(comp=>{ md+=`  - ${comp.name} (${comp.type}) - 位置: (${comp.x}, ${comp.y})\n`; }); } else md+=`- **包含组件**: 无\n`;
+                        if(node.drawings.length>0) md+=`- **手绘标注**: ${node.drawings.length} 处\n`; md+=`\n`;
+                    });
+                    md+=`## 节点连接关系\n\n`;
+                    if(connections.value.length>0) connections.value.forEach(conn=>{ let fn=nodes.value.find(n=>n.id===conn.from), tn=nodes.value.find(n=>n.id===conn.to); if(fn&&tn) md+=`- ${fn.title} → ${tn.title}\n`; }); else md+=`无节点连接\n`;
+                    md+=`\n## 设计说明\n\n${currentProject.value.description||'请在此处补充详细的设计说明...'}\n\n## 技术实现建议\n\n1. 使用 Unity 2D/3D 引擎实现\n2. 建议使用节点化关卡管理系统\n3. 组件预制体需要提前制作\n4. 连接关系可通过触发器或事件系统实现\n`;
+                    specContent.value = md;
+                    specHTML.value = md.replace(/^# (.*$)/gm, '<h1>$1</h1>').replace(/^## (.*$)/gm, '<h2>$1</h2>').replace(/^### (.*$)/gm, '<h3>$1</h3>').replace(/^\* (.*$)/gm, '<li>$1</li>').replace(/^- (.*$)/gm, '<li>$1</li>').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\*(.*?)\*/g, '<em>$1</em>').replace(/`(.*?)`/g, '<code>$1</code>').replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" target="_blank">$1</a>').replace(/\n\n/g, '<br><br>').replace(/(<li>.*?<\/li>)+/gs, '<ul>$&</ul>');
+                    needSync.value = false;
+                }
+                function syncSpec() { generateSpecContent(); currentMode.value = 'spec'; chatHistory.value.push({role:'ai',text:`已同步画布内容到 SPEC 文档，生成时间: ${new Date().toLocaleString('zh-CN')}<br>已自动切换到 SPEC 模式。`}); nextTick(()=>{ if(chatContainer.value) chatContainer.value.scrollTop = chatContainer.value.scrollHeight; }); }
+                function markNeedSync() { if (currentMode.value === 'canvas') needSync.value = true; }
+                function switchMode(mode) { currentMode.value = mode; if(mode==='spec'&&!specContent.value) generateSpecContent(); nextTick(()=>{ if(specEditable.value) specEditable.value.innerHTML = specHTML.value; }); }
+                function handleSpecTextSelection(e) { 
+                    const sel = window.getSelection(); if(!sel || sel.toString().trim()==='') return;
+                    selectedSpecText = sel.toString(); selectedSpecRange = sel.getRangeAt(0);
+                    const rect = sel.getRangeAt(0).getBoundingClientRect();
+                    specAIOptimizePos.x = rect.left + window.scrollX; specAIOptimizePos.y = rect.bottom + window.scrollY + 10;
+                    specAIOptimizePrompt.value = ''; showSpecAIOptimize.value = true;
+                }
+                function applySpecQuickEdit() { if(selectedSpecRange && specQuickEditText.value.trim()){ selectedSpecRange.deleteContents(); selectedSpecRange.insertNode(document.createTextNode(specQuickEditText.value)); updateSpecContent({target:{innerHTML:specEditable.value.innerHTML}}); closeSpecQuickEdit(); } }
+                function closeSpecQuickEdit() { showSpecQuickEdit.value = false; specQuickEditText.value = ''; }
+                function updateSpecContent(e) { specHTML.value = e.target.innerHTML; markNeedSync(); }
+                function handleSpecFocus() { showSpecQuickEdit.value = false; showSpecAIOptimize.value = false; }
+                function handleSpecBlur() {}
+                function applySpecAIOptimize() { isAIOptimizing.value = true; setTimeout(() => { isAIOptimizing.value = false; closeSpecAIOptimize(); }, 1500); }
+                function closeSpecAIOptimize() { showSpecAIOptimize.value = false; specAIOptimizePrompt.value = ''; selectedSpecText = ''; selectedSpecRange = null; }
+
+                // ---------- 运行弹窗 ----------
+                const showRunConfirm = ref(false);
+                const showProgress = ref(false);
+                const showEngineWindow = ref(false);
+                const progress = ref(0);
+                function runProject() { showRunConfirm.value = true; }
+                function cancelRun() { showRunConfirm.value = false; }
+                function confirmRun() { showRunConfirm.value = false; showProgress.value = true; progress.value = 0; const interval = setInterval(() => { progress.value += 5; if (progress.value >= 100) { clearInterval(interval); setTimeout(() => { showProgress.value = false; showEngineWindow.value = true; }, 500); } }, 150); }
+                function closeEngineWindow() { showEngineWindow.value = false; }
+                function restartEngine() { showEngineWindow.value = false; setTimeout(() => { showEngineWindow.value = true; }, 300); }
+
+                // ---------- 节点/组件/连线 操作方法 ----------
+                function getNodeTitle(id) { return nodes.value.find(n=>n.id===id)?.title||''; }
+                function selectNode(node) { selectedNodeId.value = node.id; selectedComponentId.value = null; selectedDrawing.value = null; }
+                function selectComponent(comp, node) { selectedComponentId.value = comp.uid; selectedNodeId.value = null; selectedDrawing.value = null; }
+                function deselectAll() { selectedNodeId.value = null; selectedComponentId.value = null; selectedDrawing.value = null; }
+                function handleGlobalClick(e) { if (e.target.id === 'canvas-area' || e.target.id === 'canvas-container' || e.target.id === 'app') deselectAll(); if (currentMode.value === 'spec') { if (!e.target.closest('.spec-quick-edit-popover')) showSpecQuickEdit.value = false; if (!e.target.closest('.spec-ai-optimize-popover')) showSpecAIOptimize.value = false; } }
+                function selectDrawing(nodeId, index) { selectedDrawing.value = { nodeId, index }; selectedComponentId.value = null; }
+                function isDrawingSelected(nodeId, index) { return selectedDrawing.value?.nodeId === nodeId && selectedDrawing.value?.index === index; }
+                function addNodeCenter() { const id = nodes.value.length?Math.max(...nodes.value.map(n=>n.id))+1:1; nodes.value.push(enhanceNode({ id, title:`节点${id}`, x:300+Math.random()*50, y:300+Math.random()*50, w:220, h:180, components:[], drawings:[] })); markNeedSync(); }
+                function addNodeBelow(p) { const id = nodes.value.length?Math.max(...nodes.value.map(n=>n.id))+1:1; nodes.value.push(enhanceNode({ id, title:`节点${id}`, x:p.x, y:p.y+p.h+80, w:220, h:180, components:[], drawings:[] })); connections.value.push({ from:p.id, to:id }); markNeedSync(); }
+                function deleteNode(id) { nodes.value = nodes.value.filter(n=>n.id!==id); connections.value = connections.value.filter(c=>c.from!==id&&c.to!==id); if(selectedNodeId.value===id) selectedNodeId.value=null; markNeedSync(); }
+                function onDragStart(e, comp) { e.dataTransfer.setData('app/json', JSON.stringify(comp)); }
+                function onDropNode(e, node) { const data = e.dataTransfer.getData('app/json'); if(!data) return; const p = JSON.parse(data); const r = e.currentTarget.getBoundingClientRect(); let nc = enhanceComponent({ ...p, uid: Date.now(), x: e.clientX-r.left-(p.w/2||15), y: e.clientY-r.top-40 }); if(nc.shapeClass === 'shape-triangle') { nc.w=40; nc.h=35; } node.components.push(nc); selectNode(node); markNeedSync(); }
+                function onDropCanvas() {}
+                function startDragNode(e, node) { if (e.target.closest('button') || e.target.closest('input') || e.target.closest('textarea') || e.target.classList.contains('resize-handle') || e.target.classList.contains('connector-dot')) return; dragItem = node; dragType = 'node'; startX = e.clientX; startY = e.clientY; initialLeft = node.x; initialTop = node.y; window.addEventListener('mousemove', onMouseMove); window.addEventListener('mouseup', onMouseUp); e.preventDefault(); }
+                function startDragComponent(e, comp, node) { if (e.target.closest('button') || e.target.classList.contains('resize-handle')) return; dragItem = comp; dragType = 'comp'; startX = e.clientX; startY = e.clientY; initialLeft = comp.x; initialTop = comp.y; selectComponent(comp, node); window.addEventListener('mousemove', onMouseMove); window.addEventListener('mouseup', onMouseUp); e.preventDefault(); }
+                function startResizeNode(e, node) { resizeItem=node; resizeType='node'; startX=e.clientX; startY=e.clientY; startW=node.w; startH=node.h; window.addEventListener('mousemove', onMouseMove); window.addEventListener('mouseup', onMouseUp); e.preventDefault(); }
+                function startResizeComponent(e, comp) { resizeItem=comp; resizeType='comp'; startX=e.clientX; startY=e.clientY; startW=comp.w; startH=comp.h; window.addEventListener('mousemove', onMouseMove); window.addEventListener('mouseup', onMouseUp); e.preventDefault(); }
+                function onMouseMove(e) { const dx = e.clientX - startX, dy = e.clientY - startY; if (resizeType === 'node' && resizeItem) { resizeItem.w = Math.max(150, startW + dx); resizeItem.h = Math.max(100, startH + dy); markNeedSync(); return; } if (resizeType === 'comp' && resizeItem) { resizeItem.w = Math.max(20, startW + dx); resizeItem.h = Math.max(20, startH + dy); markNeedSync(); return; } if (dragType === 'node' && dragItem) { dragItem.x = initialLeft + dx; dragItem.y = initialTop + dy; markNeedSync(); } if (dragType === 'comp' && dragItem) { dragItem.x = initialLeft + dx; dragItem.y = initialTop + dy; markNeedSync(); } }
+                function onMouseUp() { dragItem=null; dragType=null; resizeItem=null; resizeType=null; window.removeEventListener('mousemove', onMouseMove); window.removeEventListener('mouseup', onMouseUp); }
+                function startConnection(e, nid) { const r = document.getElementById('canvas-area').getBoundingClientRect(); const sx=e.clientX-r.left, sy=e.clientY-r.top; tempConnection.value={ startNodeId:nid, startX:sx, startY:sy, endX:sx, endY:sy }; window.addEventListener('mousemove', updateConn); window.addEventListener('mouseup', endConn); }
+                function updateConn(e) { const r = document.getElementById('canvas-area').getBoundingClientRect(); tempConnection.value.endX = e.clientX-r.left; tempConnection.value.endY = e.clientY-r.top; }
+                function endConn(e) { const rect = document.getElementById('canvas-area').getBoundingClientRect(); const mx=e.clientX-rect.left, my=e.clientY-rect.top; const hit = nodes.value.find(n=>mx>=n.x&&mx<=n.x+n.w&&my>=n.y&&my<=n.y+n.h&&n.id!==tempConnection.value.startNodeId); if(hit && !connections.value.find(c=>c.from===tempConnection.value.startNodeId&&c.to===hit.id)) { connections.value.push({ from: tempConnection.value.startNodeId, to: hit.id }); markNeedSync(); } tempConnection.value=null; window.removeEventListener('mousemove', updateConn); window.removeEventListener('mouseup', endConn); }
+                function deleteConnection(i) { connections.value.splice(i,1); markNeedSync(); }
+                function getPath(c) { const n1=nodes.value.find(n=>n.id===c.from), n2=nodes.value.find(n=>n.id===c.to); if(!n1||!n2)return''; const sx=n1.x+n1.w, sy=n1.y+n1.h/2, ex=n2.x, ey=n2.y+n2.h/2; return `M ${sx} ${sy} C ${sx+50} ${sy}, ${ex-50} ${ey}, ${ex} ${ey}`; }
+                function getTempPath() { return tempConnection.value ? `M ${tempConnection.value.startX} ${tempConnection.value.startY} L ${tempConnection.value.endX} ${tempConnection.value.endY}` : ''; }
+                function getMidPoint(c) { const n1=nodes.value.find(n=>n.id===c.from), n2=nodes.value.find(n=>n.id===c.to); if(!n1||!n2)return{x:0,y:0}; return {x:(n1.x+n1.w+n2.x)/2, y:(n1.y+n1.h/2+n2.y+n2.h/2)/2}; }
+                function toggleDrawing(n) { n.isDrawing = !n.isDrawing; currentDrawingPath.value = ''; }
+                function startDrawLine(e, n) { const r = e.target.getBoundingClientRect(); drawingPoints=[{x:e.clientX-r.left,y:e.clientY-r.top}]; currentDrawingPath.value=`M ${drawingPoints[0].x} ${drawingPoints[0].y}`; }
+                function drawingLine(e) { if(!drawingPoints.length)return; const r = e.target.getBoundingClientRect(); const x=e.clientX-r.left, y=e.clientY-r.top; drawingPoints.push({x,y}); currentDrawingPath.value+=` L ${x} ${y}`; }
+                function endDrawLine(n) { if(currentDrawingPath.value) { n.drawings.push(currentDrawingPath.value); markNeedSync(); } drawingPoints=[]; currentDrawingPath.value=''; }
+                function sendChat() { if (!chatInput.value.trim()) return; const text = chatInput.value; const targetNode = selectedNodeId.value ? nodes.value.find(n=>n.id===selectedNodeId.value) : null; chatHistory.value.push({ role: 'user', text }); chatInput.value = ''; setTimeout(() => { let res = ""; if (!targetNode) { const possibleNode = nodes.value.find(n=>text.includes(n.title)); res = possibleNode ? processAIInstruction(text, possibleNode).msg : "请先选中节点，或在指令中指定节点名。"; } else { res = processAIInstruction(text, targetNode).msg; } chatHistory.value.push({ role: 'ai', text: res }); nextTick(() => { if(chatContainer.value) chatContainer.value.scrollTop = chatContainer.value.scrollHeight; }); }, 500); }
+                function handleGlobalKeydown(e) {
+                    if(e.key === 'Backspace' && !['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) {
+                        if(selectedComponentId.value) { nodes.value.forEach(node => { const init = node.components.length; node.components = node.components.filter(c => c.uid !== selectedComponentId.value); if(node.components.length<init) markNeedSync(); }); selectedComponentId.value = null; }
+                        if(selectedDrawing.value) { const node = nodes.value.find(n=>n.id===selectedDrawing.value.nodeId); if(node && node.drawings[selectedDrawing.value.index]) { node.drawings.splice(selectedDrawing.value.index,1); selectedDrawing.value = null; markNeedSync(); } }
+                        if(selectedNodeId.value && !selectedComponentId.value && !selectedDrawing.value) deleteNode(selectedNodeId.value);
+                    }
+                    if(e.key === 'Escape') { if(showSpecQuickEdit.value) closeSpecQuickEdit(); if(showSpecAIOptimize.value) closeSpecAIOptimize(); if(showRunConfirm.value) cancelRun(); if(showEngineWindow.value) closeEngineWindow(); }
+                }
+
+                return {
+                    currentPage, projects, currentProject, groups, componentLibrary, nodes, connections,
+                    selectedNodeId, selectedComponentId, chatInput, quickEditInput, chatHistory, chatContainer,
+                    tempConnection, currentDrawingPath, isDrawingSelected, currentSelectedComponentData, getCurrentNode,
+                    currentMode, specHTML, needSync, showSpecQuickEdit, specQuickEditText, specQuickEditPos,
+                    showSpecAIOptimize, specAIOptimizePrompt, specAIOptimizePos, isAIOptimizing,
+                    showRunConfirm, showProgress, showEngineWindow, progress, specEditable,
+                    showConfigDialog, configRootPath, saveConfigPath,
+                    editingNodeTitleId, tempNodeTitle, startEditNodeTitle, saveNodeTitle, cancelEditNodeTitle,
+                    updateComponentName, updateComponentDescription, updateCustomFieldKey, updateCustomFieldValue, removeCustomField,
+                    updateNodeTitle, updateNodeDescription, updateNodeCustomFieldKey, updateNodeCustomFieldValue, removeNodeCustomField,
+                    showPropertyModal, openPropertyModal, modalComponentData,
+                    showNodePropertyModal, openNodePropertyModal, modalNodeData,
+                    showQuickEditForNode, quickEditTitle, closeQuickEdit, submitQuickEdit,
+                    formatDate, createNewProject, openProject, goToHome,
+                    addNodeCenter, addNodeBelow, deleteNode, selectNode, deselectAll, handleGlobalClick, handleGlobalKeydown,
+                    onDragStart, onDropNode, onDropCanvas, startDragNode, startResizeNode,
+                    startDragComponent, startResizeComponent, selectComponent, selectDrawing,
+                    startConnection, deleteConnection, getPath, getTempPath, getMidPoint,
+                    toggleDrawing, startDrawLine, drawingLine, endDrawLine,
+                    sendChat, getNodeTitle,
+                    switchMode, syncSpec, markNeedSync,
+                    handleSpecTextSelection, applySpecQuickEdit, closeSpecQuickEdit, updateSpecContent, handleSpecFocus, handleSpecBlur, applySpecAIOptimize, closeSpecAIOptimize,
+                    runProject, cancelRun, confirmRun, closeEngineWindow, restartEngine,
+                    // 预览
+                    togglePreview, generatePreviewDescription
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
